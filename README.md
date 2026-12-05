@@ -8,7 +8,16 @@ The first figure is the solution architect: it takes a mandate, keeps the design
 
 ## Status
 
-Version 0 of the solution architect is in the repository and not released yet: no marketplace entry. The contract is written in Italian.
+Version 0.1.0 is released in the `lamemind` marketplace, with version 0 of the solution architect, the only figure of the plugin. The contract is written in Italian.
+
+## Install
+
+```bash
+claude plugin marketplace add lamemind/claude-marketplace
+claude plugin install agent-guild@lamemind
+```
+
+The plugin installed from the marketplace lives in `~/.claude/plugins/cache/lamemind/agent-guild/<version>/`, and a clone of this repository works the same way: either folder is `<this plugin>` in the commands below.
 
 ## Contents
 
@@ -32,7 +41,7 @@ While the plugin is enabled, the files in `bin/` are on the PATH of the Bash too
 The figure runs as the main session, and the first message gives the path of the mandate. The mandate is a Markdown file with one second-level heading per field: the forms in `mandates/` list the fields, and `check-mandate.py --role solution-architect <mandate>` checks them.
 
 ```bash
-tools/build-profile.py <mandate> > profile.json
+<this plugin>/tools/build-profile.py <mandate> > profile.json
 claude --plugin-dir <this plugin> --agent agent-guild:solution-architect --settings profile.json \
   "Il mandate è <path of the mandate>."
 ```
