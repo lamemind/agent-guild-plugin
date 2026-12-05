@@ -38,6 +38,7 @@ case_() {
 }
 
 mkdir -p "$WORK/start" "$WORK/library" "$WORK/service" "$WORK/docs" "$WORK/seat"
+printf '[submodule "vendor-lib"]\n\tpath = vendor/lib\n\turl = ../lib.git\n' >"$WORK/service/.gitmodules"
 LIBRARY="$(realpath "$WORK/library")" SERVICE="$(realpath "$WORK/service")" DOCS="$(realpath "$WORK/docs")"
 SEAT="$(realpath "$WORK/seat")"
 
@@ -75,6 +76,10 @@ case_ "git reads on a read target" 0 "" has ".permissions.allow | index(\"Bash(g
 case_ "no commit on a read target" 1 "" has ".permissions.allow | index(\"Bash(git -C $LIBRARY commit:*)\") != null"
 case_ "commit on an act target" 0 "" has ".permissions.allow | index(\"Bash(git -C $SERVICE commit:*)\") != null"
 case_ "no commit on a mandate target" 1 "" has ".permissions.allow | index(\"Bash(git -C $DOCS commit:*)\") != null"
+case_ "git reads on a submodule, by its absolute path" 0 "" has ".permissions.allow | index(\"Bash(git -C $SERVICE/vendor/lib log:*)\") != null"
+case_ "git reads on a submodule, by its path relative to the target" 0 "" has '.permissions.allow | index("Bash(git -C vendor/lib log:*)") != null'
+case_ "commit on a submodule of an act target" 0 "" has ".permissions.allow | index(\"Bash(git -C $SERVICE/vendor/lib commit:*)\") != null"
+case_ "git branch on a read target" 0 "" has ".permissions.allow | index(\"Bash(git -C $LIBRARY branch:*)\") != null"
 case_ "commit in the seat" 0 "" has ".permissions.allow | index(\"Bash(git -C $SEAT commit:*)\") != null"
 case_ "Edit denied on a read target" 0 "" has ".permissions.deny | index(\"Edit(/$LIBRARY/**)\") != null"
 case_ "Write denied on a mandate target" 0 "" has ".permissions.deny | index(\"Write(/$DOCS/**)\") != null"

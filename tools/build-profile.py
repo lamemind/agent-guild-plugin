@@ -11,7 +11,11 @@ Targets field. For every target the profile adds:
     because the contract lets the position write files there. Claude Code refuses `cd <target> && git ...` whatever the
     rules say, because a command that changes folder before git can pick up the hooks and the
     configuration of the repository: git runs in a target only as `git -C <target>`, and a rule per
-    target names the path
+    target names the path. `branch` lists the branches, and can also delete one: no rule tells the
+    two apart
+  - the same git rules for every submodule that the .gitmodules of the target declares, both on its
+    absolute path and on its path relative to the target, which a session that changed folder into the
+    target writes
   - on a target whose relation holds neither act nor operate, deny rules on Edit and Write for the
     whole target. They stop the file tools and the redirections of Bash, not a command that writes
     without a redirection: a session keeps a target read-only only if no rule allows such a command
@@ -35,7 +39,7 @@ import sys
 PLUGIN_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 READ_GIT = ("log", "show", "status", "diff", "ls-files", "ls-tree", "rev-parse", "blame", "describe",
-            "cat-file", "shortlog", "grep")
+            "cat-file", "shortlog", "grep", "branch")
 WRITE_GIT = ("add", "commit")
 WRITING_RELATIONS = {"act", "operate"}
 
@@ -79,6 +83,19 @@ def git_rules(folder, commands):
     return [f"Bash(git -C {folder} {command}:*)" for command in commands]
 
 
+def submodules(folder):
+    """The paths of the submodules that the .gitmodules of a target declares, relative to the target."""
+    gitmodules = pathlib.Path(folder) / ".gitmodules"
+    if not gitmodules.is_file():
+        return []
+    paths = []
+    for line in gitmodules.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.strip().partition("=")
+        if separator and key.strip() == "path" and value.strip():
+            paths.append(value.strip())
+    return paths
+
+
 def file_rules(folder):
     """The rules of the file tools on a whole folder: `//` starts an absolute path."""
     return [f"Edit(/{folder}/**)", f"Write(/{folder}/**)"]
@@ -96,7 +113,10 @@ def build(mandate_path, role, base, seat):
         if folder not in directories:
             directories.append(folder)
         writes = bool(relations & WRITING_RELATIONS)
-        rules = git_rules(folder, READ_GIT + (WRITE_GIT if writes else ()))
+        commands = READ_GIT + (WRITE_GIT if writes else ())
+        rules = git_rules(folder, commands)
+        for submodule in submodules(folder):
+            rules += git_rules(os.path.join(folder, submodule), commands) + git_rules(submodule, commands)
         if writes:
             rules += file_rules(folder)
         else:

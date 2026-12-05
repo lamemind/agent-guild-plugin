@@ -162,7 +162,7 @@ case_ "the forms name no tool" 1 "" grep -r -n -i -E 'antfarm|loom-works' "$FORM
 # — usage errors —
 case_ "missing mandate" 2 "file not found" python3 "$CHECK" --role solution-architect "$WORK/does-not-exist.md"
 case_ "missing role" 2 "file not found" python3 "$CHECK" --role none "$WORK/sa.md"
-case_ "--signed on a form without Signature" 2 "applies only to a form that has the Signature field" python3 "$CHECK" --role solution-architect --signed "$WORK/sa.md"
+case_ "--signed is not an option" 2 "unrecognized arguments: --signed" python3 "$CHECK" --role solution-architect --signed "$WORK/sa.md"
 
 printf 'CASES=%s PASSED=%s FAILED=%s\n' "$((passed + failed))" "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

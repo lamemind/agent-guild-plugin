@@ -17,13 +17,10 @@ given order: --role <name> means mandates/core.md plus mandates/<name>.md.
 A field is present when under its heading there is at least one line of content: not empty,
 not an HTML comment, not the header or the separator of a table.
 
-In the «Weight» column the value is one of decide · weigh · inform. In the «Relation» column, the
-column of the Targets table, the cell holds one or more values separated by commas, each one of
+In the «Relation» column, the column of the Targets table, the cell holds one or more values separated by commas, each one of
 read · act · operate · mandate: a target named without a relation is a missing relation. The check
 reads only the table: a project named only in the prose of another field escapes it, and so does a
 path that does not exist.
-
-With --signed the Signature field must carry a line «Signed: <name> · <YYYY-MM-DD>».
 
 Exit: 0 if the mandate is complete, 1 if something is missing (one line per problem), 2 on usage error.
 """
@@ -39,9 +36,6 @@ CORE_FORM = FORMS_DIRECTORY / "core.md"
 FIELD_HEADING = re.compile(r"^##\s+(.+?)\s*#*\s*$")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 TABLE_SEPARATOR = re.compile(r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
-SIGNATURE = re.compile(r"^Signed:\s*\S.*\s·\s*\d{4}-\d{2}-\d{2}\s*$")
-
-SIGNATURE_FIELD = "signature"
 
 
 class Vocabulary:
@@ -63,7 +57,6 @@ class Vocabulary:
 
 
 VOCABULARIES = (
-    Vocabulary("weight", ("decide", "weigh", "inform"), "WEIGHT", several=False),
     Vocabulary("relation", ("read", "act", "operate", "mandate"), "RELATION", several=True),
 )
 
@@ -180,7 +173,7 @@ def check_vocabularies(title, tables):
     return problems
 
 
-def check(mandate_path, form_paths, require_signature):
+def check(mandate_path, form_paths):
     form = read_form(form_paths)
     sections = read_sections(mandate_path)
     problems = []
@@ -208,21 +201,9 @@ def check(mandate_path, form_paths, require_signature):
                 problems.append(f"COLUMN    {field['title']}: the column «{column}» is missing")
         problems.extend(check_vocabularies(field["title"], tables))
 
-    signed = None
-    if SIGNATURE_FIELD in form:
-        section = by_name.get(SIGNATURE_FIELD)
-        signed = section is not None and any(SIGNATURE.match(line) for line in section.content_lines())
-        if require_signature and not signed:
-            problems.append("SIGNATURE the line «Signed: <name> · <YYYY-MM-DD>» is missing")
-    elif require_signature:
-        raise ValueError("--signed applies only to a form that has the Signature field")
-
     for problem in problems:
         print(problem)
-    summary = f"FIELDS={len(form)} PROBLEMS={len(problems)}"
-    if signed is not None:
-        summary += f" SIGNED={'yes' if signed else 'no'}"
-    print(summary)
+    print(f"FIELDS={len(form)} PROBLEMS={len(problems)}")
     return 0 if not problems else 1
 
 
@@ -233,8 +214,6 @@ def main():
     chooser.add_argument("--role", help="the role that receives the mandate: core.md plus mandates/<role>.md")
     chooser.add_argument("--form", action="append", metavar="FILE",
                          help="a form, repeatable: they add up in the given order")
-    parser.add_argument("--signed", action="store_true",
-                        help="the Signature field must carry «Signed: <name> · <YYYY-MM-DD>»")
     arguments = parser.parse_args()
 
     if arguments.role:
@@ -248,7 +227,7 @@ def main():
             print(f"file not found: {path}", file=sys.stderr)
             sys.exit(2)
     try:
-        sys.exit(check(arguments.mandate, form_paths, arguments.signed))
+        sys.exit(check(arguments.mandate, form_paths))
     except ValueError as error:
         print(error, file=sys.stderr)
         sys.exit(2)
