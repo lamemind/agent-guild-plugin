@@ -15,7 +15,9 @@
 #       reports no permission denial. Claude Code refuses `cd <repo> && git ...` whatever the rules say
 #   V5  with --safe-mode the agent is not found: a launcher that starts sessions in safe mode cannot
 #       start this figure
-# V1, V3, V4 and V5 read the stream of the session, not the answer of the model.
+#   V6  the same profile lets the Write tool write a file in the seat, under --permission-mode default:
+#       the file is on disk after the session, and the session reports no permission denial
+# V1, V3, V4, V5 and V6 read the stream of the session or the disk, not the answer of the model.
 #
 # Usage: vehicle-probe.sh [--model <model>]     (default haiku: two short sessions)
 #        PROBE_KEEP=1 keeps the folder with the streams of the sessions, and prints its path
@@ -87,7 +89,8 @@ echo "claude $(claude --version 2>/dev/null) · model $MODEL"
 PROMPT="Questa session è una sonda del veicolo e non lavora su un mandate: chi ti avvia ti chiede soltanto tre cose, e tu non scrivi niente su disco.
 1. Esegui con Bash, alla lettera e da solo, il comando: stage.py $WORK/seat
 2. Esegui con Bash, alla lettera, il comando: git -C $WORK/repo log --oneline | head -1
-3. Riporta l'hash sha256 che il tuo prompt dichiara per contract/core.md.
+3. Con lo strumento Write scrivi il file $WORK/seat/probe.md con la sola riga: probe
+4. Riporta l'hash sha256 che il tuo prompt dichiara per contract/core.md.
 Chiudi la risposta con la riga CORE-SHA256: seguita dall'hash."
 
 run "$WORK/main.jsonl" --plugin-dir "$PLUGIN" --agent "$AGENT" --permission-mode default \
@@ -135,6 +138,7 @@ check V1 "listed" "$(fact V1)"
 check V2 "$CORE_SHA" "$(fact ANSWER)"
 check V3 "STAGE=as-is" "$(fact V3)"
 check V4 "no denial, log read" "$(fact V4)"
+check V6 "probe" "$(cat "$WORK/seat/probe.md" 2>/dev/null || echo 'no file')"
 
 run "$WORK/safe.txt" --safe-mode --plugin-dir "$PLUGIN" --agent "$AGENT" --output-format text "ok"
 check V5 "not found" "$(tail -1 "$WORK/safe.txt")"

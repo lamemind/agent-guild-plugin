@@ -7,7 +7,8 @@ Targets field. For every target the profile adds:
   - the folder of the target to permissions.additionalDirectories: the session reaches the files of the
     target without loading its configuration
   - `Bash(git -C <target> <command>:*)` for the git commands that read; on a target whose relation holds
-    act or operate, also `add` and `commit`. Claude Code refuses `cd <target> && git ...` whatever the
+    act or operate, also `add` and `commit`, and allow rules on Edit and Write for the whole target,
+    because the contract lets the position write files there. Claude Code refuses `cd <target> && git ...` whatever the
     rules say, because a command that changes folder before git can pick up the hooks and the
     configuration of the repository: git runs in a target only as `git -C <target>`, and a rule per
     target names the path
@@ -17,7 +18,7 @@ Targets field. For every target the profile adds:
 
 The paths of the Targets table start from --base, by default the folder of the mandate file, as in a
 mandate written by the human. For the mandate of a child, --base is the seat of the parent. --seat adds
-a seat that lies outside every target, with the git commands that commit.
+a seat that lies outside every target, with Edit, Write and the git commands that commit.
 
 Usage: build-profile.py <mandate> [--role solution-architect] [--base <folder>] [--seat <folder>]
 Prints the settings as JSON on stdout, for `claude --settings`.
@@ -78,6 +79,11 @@ def git_rules(folder, commands):
     return [f"Bash(git -C {folder} {command}:*)" for command in commands]
 
 
+def file_rules(folder):
+    """The rules of the file tools on a whole folder: `//` starts an absolute path."""
+    return [f"Edit(/{folder}/**)", f"Write(/{folder}/**)"]
+
+
 def build(mandate_path, role, base, seat):
     profile = json.loads((PLUGIN_ROOT / "profiles" / f"{role}.json").read_text(encoding="utf-8"))
     permissions = profile.setdefault("permissions", {})
@@ -90,16 +96,17 @@ def build(mandate_path, role, base, seat):
         if folder not in directories:
             directories.append(folder)
         writes = bool(relations & WRITING_RELATIONS)
-        for rule in git_rules(folder, READ_GIT + (WRITE_GIT if writes else ())):
-            if rule not in allow:
-                allow.append(rule)
-        if not writes:
-            deny.extend([f"Edit(/{folder}/**)", f"Write(/{folder}/**)"])
+        rules = git_rules(folder, READ_GIT + (WRITE_GIT if writes else ()))
+        if writes:
+            rules += file_rules(folder)
+        else:
+            deny.extend(file_rules(folder))
+        allow.extend(rule for rule in rules if rule not in allow)
     if seat is not None:
         folder = os.path.realpath(seat)
         if folder not in directories:
             directories.append(folder)
-        allow.extend(rule for rule in git_rules(folder, READ_GIT + WRITE_GIT) if rule not in allow)
+        allow.extend(rule for rule in git_rules(folder, READ_GIT + WRITE_GIT) + file_rules(folder) if rule not in allow)
     if not deny:
         del permissions["deny"]
     return profile, len(rows)

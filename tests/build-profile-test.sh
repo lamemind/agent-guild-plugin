@@ -4,8 +4,8 @@
 #
 # A sample mandate names three targets: one with read alone, one with act, one with read and mandate.
 # The cases read the JSON the builder prints: every target in additionalDirectories, the git rules
-# per target that read on every target and commit only where the relation writes, the deny rules only
-# on the targets that the position does not write; then the exits on a mandate without targets and on
+# per target that read on every target and commit only where the relation writes, the allow rules on
+# Edit and Write where the relation writes and the deny rules where it does not; then the exits on a mandate without targets and on
 # a mandate that does not exist.
 #
 # Usage: build-profile-test.sh        Exit: 0 every case gives the expected outcome, 1 otherwise.
@@ -79,6 +79,9 @@ case_ "commit in the seat" 0 "" has ".permissions.allow | index(\"Bash(git -C $S
 case_ "Edit denied on a read target" 0 "" has ".permissions.deny | index(\"Edit(/$LIBRARY/**)\") != null"
 case_ "Write denied on a mandate target" 0 "" has ".permissions.deny | index(\"Write(/$DOCS/**)\") != null"
 case_ "nothing denied on an act target" 0 "" has "[.permissions.deny[] | select(contains(\"$SERVICE\"))] == []"
+case_ "Edit allowed on an act target" 0 "" has ".permissions.allow | index(\"Edit(/$SERVICE/**)\") != null"
+case_ "Write allowed in the seat" 0 "" has ".permissions.allow | index(\"Write(/$SEAT/**)\") != null"
+case_ "no Edit allowed on a read target" 1 "" has ".permissions.allow | index(\"Edit(/$LIBRARY/**)\") != null"
 
 { printf -- '---\ntype: position\nrole: solution-architect\n---\n'; cat "$WORK/start/mandate.md"; } >"$WORK/start/position.md"
 case_ "the header of a position file is skipped" 0 "$SERVICE" python3 "$BUILD" "$WORK/start/position.md"
