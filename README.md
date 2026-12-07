@@ -55,7 +55,7 @@ With `--safe-mode` Claude Code does not find the agent.
 
 A session receives only the plugins that the `Position wiring` field of its mandate enables. The launch flags leave out the settings of the user who launches and their local settings, with every plugin they enable; the profile turns off the other plugins that the project settings of a target with `operate` enable. Both pieces are needed: start the session with the profile and with the flags.
 
-The flags leave out everything else the user level holds, their `CLAUDE.md` included. To give a session a text of that level, pass it with `--append-system-prompt-file`.
+The flags leave out everything else the user level holds, their `CLAUDE.md` included. To give a session a text of that level, pass it with `--append-system-prompt-file`. The profile turns off the automatic memory of Claude Code, because a position keeps its state in its root alone.
 
 ## Change the contract
 

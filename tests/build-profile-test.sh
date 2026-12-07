@@ -79,6 +79,7 @@ has() {  # has <jq filter that yields true>
 case_ "every target and the seat are additional directories" 0 "" \
   has "[\"$LIBRARY\", \"$SERVICE\", \"$DOCS\", \"$SEAT\"] - .permissions.additionalDirectories == []"
 case_ "the template rules stay" 0 "" has '.permissions.allow | index("Bash(stage.py:*)") != null'
+case_ "the automatic memory is off" 0 "" has '.autoMemoryEnabled == false'
 case_ "git reads on a read target" 0 "" has ".permissions.allow | index(\"Bash(git -C $LIBRARY log:*)\") != null"
 case_ "no commit on a read target" 1 "" has ".permissions.allow | index(\"Bash(git -C $LIBRARY commit:*)\") != null"
 case_ "commit on an act target" 0 "" has ".permissions.allow | index(\"Bash(git -C $SERVICE commit:*)\") != null"

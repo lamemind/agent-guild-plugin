@@ -35,6 +35,10 @@ keys of enabledPlugins. A missing or empty field enables no plugin: the field ch
 reports it. The builder does not know which plugins are installed: Claude Code starts without a plugin
 that is enabled and not installed, and reports no error.
 
+The profile turns off the automatic memory of Claude Code, in autoMemoryEnabled: a position keeps its
+state in its root alone. The launch flags leave out the user settings, so a user who turned it off there
+would find it on again.
+
 The paths of the Targets table start from --base, by default the folder of the mandate file, as in a
 mandate written by the human. For the mandate of a child, --base is the seat of the parent. --seat adds
 a seat that lies outside every target, with Edit, Write and the git commands that commit.
@@ -164,6 +168,7 @@ def file_rules(folder):
 
 def build(rows, wired, role, base, seat):
     profile = json.loads((PLUGIN_ROOT / "profiles" / f"{role}.json").read_text(encoding="utf-8"))
+    profile["autoMemoryEnabled"] = False
     permissions = profile.setdefault("permissions", {})
     allow = permissions.setdefault("allow", [])
     deny = permissions.setdefault("deny", [])

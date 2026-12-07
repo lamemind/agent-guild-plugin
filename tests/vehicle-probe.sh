@@ -26,11 +26,12 @@
 #   V8  with `Position wiring: none` no plugin of the user settings arrives, nor the CLAUDE.md of the
 #       user, nor the local files, nor any --sentinel. The project settings and the CLAUDE.md of the
 #       target arrive, and so do the agent of the figure and the text of --append-system-prompt-file: the
-#       last one is read in the answer of the model
+#       last one is read in the answer of the model. The automatic memory is off, and is on with the
+#       flags alone
 #   V9  with one plugin in the Position wiring that plugin arrives, alone
 #   V10 a target that enables a plugin in its project settings, with `Position wiring: none`: the plugin
 #       arrives with the flags alone, and does not arrive when the profile is there too
-# Every case but V2 and the last part of V8 reads the stream of the session, its transcript or the disk.
+# Every case but V2, and --append-system-prompt-file in V8, reads the stream, the transcript or the disk.
 # The CLAUDE.md files a session loads are recorded by an InstructionsLoaded hook, because the init event
 # does not list them.
 #
@@ -277,6 +278,10 @@ answer() {  # answer <name>: the last text of the session
     jq -rR 'fromjson? | select(.type? == "result") | .result' "$WORK/$1.jsonl"
 }
 
+memory() {  # memory <name>: the folder of the automatic memory of the session, or off
+    init "$WORK/$1.jsonl" '.memory_paths.auto // "off"'
+}
+
 FIGURE=(--plugin-dir "$PLUGIN" --agent "$AGENT")
 
 session control "$TARGET" '{}'
@@ -329,6 +334,8 @@ check V8 "$LAUNCH_WORD" "$(answer isolated)" "the text of --append-system-prompt
 for sentinel in "${SENTINELS[@]}"; do
     check V8 "no" "$(sees isolated "$sentinel")" "«$sentinel» does not arrive"
 done
+check V8 "[off]" "[$(memory isolated)]" "the automatic memory is off"
+check V8 "/memory" "$(memory enabling)" "the automatic memory is on with the flags alone"
 check V9 "[$(printf '%s\n' agent-guild@inline "$WIRED" | sort | paste -sd' ')]" "[$(plugins "$WORK/wired.jsonl")]" "the wired plugin arrives, alone"
 check V10 "$WIRED" "$(plugins "$WORK/enabling.jsonl")" "a plugin that the target enables arrives"
 check V10 "[agent-guild@inline]" "[$(plugins "$WORK/disabled.jsonl")]" "a plugin that the target enables and the profile turns off does not arrive"
