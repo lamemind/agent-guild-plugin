@@ -1,5 +1,5 @@
 {
   "name": "agent-guild",
   "description": "Agent figures for Claude Code: roles, positions and the shared work objects they write and correct",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
