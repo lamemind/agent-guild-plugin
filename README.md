@@ -31,7 +31,7 @@ The plugin installed from the marketplace lives in `~/.claude/plugins/cache/lame
 | `mandates/` | the forms of the mandate that the field check reads: the core and the solution architect |
 | `profiles/solution-architect.json` | the profile template of a position of the role: the tools and the commands that read |
 | `tools/build-agent.py` | generates the agent prompt; `--check` exits 1 when the copy of the contract diverges from the contract |
-| `tools/build-profile.py` | builds the Claude Code settings of a position from the profile template and the targets of its mandate |
+| `tools/build-profile.py` | builds the Claude Code settings of a position from the profile template and from the targets and the plugins of its mandate; `--launch-flags` prints the flags that keep every other plugin out of the session |
 | `tests/` | the tests on synthetic roots and mandates, and the probe of the vehicle |
 
 While the plugin is enabled, the files in `bin/` are on the PATH of the Bash tool: the agent calls `stage.py` and `check-mandate.py` by name.
@@ -42,13 +42,20 @@ The figure runs as the main session, and the first message gives the path of the
 
 ```bash
 <this plugin>/tools/build-profile.py <mandate> > profile.json
-claude --plugin-dir <this plugin> --agent agent-guild:solution-architect --settings profile.json \
+eval "flags=($(<this plugin>/tools/build-profile.py <mandate> --launch-flags))"
+claude --plugin-dir <this plugin> --agent agent-guild:solution-architect --settings profile.json "${flags[@]}" \
   "Il mandate è <path of the mandate>."
 ```
 
 The session starts from a folder outside every target: it reaches the targets through `permissions.additionalDirectories` of the profile, and never loads their configuration. In a target it runs git as `git -C <absolute path of the target>`: Claude Code refuses a command that changes folder before running git.
 
 With `--safe-mode` Claude Code does not find the agent.
+
+### The plugins of a session
+
+A session receives only the plugins that the `Position wiring` field of its mandate enables. The launch flags leave out the settings of the user who launches and their local settings, with every plugin they enable; the profile turns off the other plugins that the project settings of a target with `operate` enable. Both pieces are needed: start the session with the profile and with the flags.
+
+The flags leave out everything else the user level holds, their `CLAUDE.md` included. To give a session a text of that level, pass it with `--append-system-prompt-file`.
 
 ## Change the contract
 

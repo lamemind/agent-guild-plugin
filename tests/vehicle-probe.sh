@@ -4,8 +4,8 @@
 #
 # Ten cases, against the installed Claude Code and this plugin as it is on disk:
 #   V1  `--plugin-dir <plugin> --agent agent-guild:solution-architect` lists the agent in the init
-#       event of the session, with --setting-sources "" as a launcher without user settings starts it,
-#       and no plugin besides this one
+#       event of the session, with the flags that tools/build-profile.py gives for a mandate without
+#       `operate`, and no plugin besides this one
 #   V2  the prompt of the agent is active: the session answers with the sha256 that the prompt declares
 #       for contract/core.md. This case reads the answer of the model
 #   V3  the stage detector runs from the plugin: the session runs `stage.py <seat>` by name, and the
@@ -18,18 +18,18 @@
 #       start this figure
 #   V6  the same profile lets the Write tool write a file in the seat, under --permission-mode default:
 #       the file is on disk after the session, and the session reports no permission denial
-# The cases from V7 start the session from a target, as a position with `operate` does. The target has
-# project settings, a CLAUDE.md, and the personal files of whoever launches: settings.local.json and
+# The cases from V7 start the session from a target, as a position with `operate` does, with the flags
+# and the profile that tools/build-profile.py builds from a mandate. The target has project settings, a CLAUDE.md, and the personal files of whoever launches: settings.local.json and
 # CLAUDE.local.md.
 #   V7  control, a launch without isolation: at least one plugin of the user settings arrives, with the
 #       local files of the target and every --sentinel. Without this case the absences of V8 prove nothing
-#   V8  with --setting-sources project no plugin of the user settings arrives, nor the CLAUDE.md of the
+#   V8  with `Position wiring: none` no plugin of the user settings arrives, nor the CLAUDE.md of the
 #       user, nor the local files, nor any --sentinel. The project settings and the CLAUDE.md of the
 #       target arrive, and so do the agent of the figure and the text of --append-system-prompt-file: the
 #       last one is read in the answer of the model
-#   V9  the same launch with one plugin in the enabledPlugins of --settings: that plugin arrives alone
-#   V10 a target that enables a plugin in its project settings: the plugin arrives with the launch of
-#       V8, and does not arrive when the enabledPlugins of --settings turn it off
+#   V9  with one plugin in the Position wiring that plugin arrives, alone
+#   V10 a target that enables a plugin in its project settings, with `Position wiring: none`: the plugin
+#       arrives with the flags alone, and does not arrive when the profile is there too
 # Every case but V2 and the last part of V8 reads the stream of the session, its transcript or the disk.
 # The CLAUDE.md files a session loads are recorded by an InstructionsLoaded hook, because the init event
 # does not list them.
@@ -102,6 +102,17 @@ if ! python3 "$PLUGIN/tools/build-profile.py" "$WORK/start/mandate.md" --seat "$
     exit 2
 fi
 
+launch_flags() {  # launch_flags <mandate>: puts in FLAGS the flags of the launch that the builder prints
+    local line
+    if ! line="$(python3 "$PLUGIN/tools/build-profile.py" "$1" --launch-flags)"; then
+        echo "ERROR: build-profile.py --launch-flags failed on $1" >&2
+        exit 2
+    fi
+    eval "FLAGS=($line)"
+}
+launch_flags "$WORK/start/mandate.md"
+OUTSIDE_FLAGS=("${FLAGS[@]}")
+
 CORE_SHA="$(sha256sum "$PLUGIN/contract/core.md" | cut -d' ' -f1)"
 
 start() {  # start <stream file> <folder> <NAME=VALUE...> -- <claude arguments...>: a session started from the folder
@@ -121,7 +132,7 @@ start() {  # start <stream file> <folder> <NAME=VALUE...> -- <claude arguments..
 run() {  # run <stream file> <claude arguments...>: a session started from a folder outside every target
     local out=$1
     shift
-    start "$out" "$WORK/start" -- --setting-sources "" "$@"
+    start "$out" "$WORK/start" -- "${OUTSIDE_FLAGS[@]}" "$@"
 }
 
 failures=0
@@ -289,14 +300,23 @@ WIRED="${ARRIVED[0]}"
 cp -r "$TARGET" "$WORK/enabling"
 edit_json "$WORK/enabling/.claude/settings.json" --arg plugin "$WIRED" '.enabledPlugins[$plugin] = true'
 
-enabled() {  # enabled <true|false>: settings that turn the wired plugin on or off
-    jq -nc --arg plugin "$WIRED" --argjson value "$1" '{enabledPlugins: {($plugin): $value}}'
+operate() {  # operate <name> <target> <Position wiring>: the mandate, the profile and the flags of a position with operate
+    printf '# Mandate of the probe\n\n## Targets\n\n| Target | Path | Relation |\n| --- | --- | --- |\n| target | %s | operate |\n\n## Position wiring\n\n%s\n' \
+        "$2" "$3" >"$WORK/$1.mandate.md"
+    launch_flags "$WORK/$1.mandate.md"
+    if ! PROFILE="$(python3 "$PLUGIN/tools/build-profile.py" "$WORK/$1.mandate.md")"; then
+        echo "ERROR: build-profile.py failed on the mandate of $1" >&2
+        exit 2
+    fi
 }
 
-session isolated "$TARGET" '{}' --setting-sources project "${FIGURE[@]}" --append-system-prompt-file "$WORK/launch.md" &
-session wired "$TARGET" "$(enabled true)" --setting-sources project "${FIGURE[@]}" &
-session enabling "$WORK/enabling" '{}' --setting-sources project "${FIGURE[@]}" &
-session disabled "$WORK/enabling" "$(enabled false)" --setting-sources project "${FIGURE[@]}" &
+operate isolated target none
+session isolated "$TARGET" "$PROFILE" "${FLAGS[@]}" "${FIGURE[@]}" --append-system-prompt-file "$WORK/launch.md" &
+operate wired target "$WIRED"
+session wired "$TARGET" "$PROFILE" "${FLAGS[@]}" "${FIGURE[@]}" &
+operate disabled enabling none
+session enabling "$WORK/enabling" '{}' "${FLAGS[@]}" "${FIGURE[@]}" &
+session disabled "$WORK/enabling" "$PROFILE" "${FLAGS[@]}" "${FIGURE[@]}" &
 wait
 
 check V8 "ended well" "$(outcome isolated)" "the isolated session authenticates and ends without an error"

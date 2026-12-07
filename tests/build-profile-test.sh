@@ -8,6 +8,13 @@
 # Edit and Write where the relation writes and the deny rules where it does not; then the exits on a mandate without targets and on
 # a mandate that does not exist.
 #
+# A second group of cases is the gate on the plugins: a session receives only the plugins that the
+# Position wiring of its mandate enables. Each case computes the plugins that would reach a session
+# started from a target with the flags and the profile that the builder gives, when both the user who
+# launches and the target enable plugins of their own. The computation follows what
+# tests/vehicle-probe.sh observes on Claude Code: the sources that --setting-sources names add up, and
+# the enabledPlugins of --settings prevail on all of them.
+#
 # Usage: build-profile-test.sh        Exit: 0 every case gives the expected outcome, 1 otherwise.
 
 set -u
@@ -99,6 +106,78 @@ printf '# Mandate\n\n## Intent\n\nNo targets.\n' >"$WORK/start/empty.md"
 case_ "a mandate without targets exits 1" 1 "no Targets table" python3 "$BUILD" "$WORK/start/empty.md"
 case_ "a missing mandate exits 2" 2 "is not a file" python3 "$BUILD" "$WORK/start/missing.md"
 case_ "a role without a profile exits 2" 2 "no profile for the role" python3 "$BUILD" --role none "$WORK/start/mandate.md"
+
+# --- the gate on the plugins ---
+
+mkdir -p "$WORK/app/.claude" "$WORK/plain"
+printf '{"enabledPlugins": {"target-tool@shop": true, "shared@shop": true, "unused@shop": false}}\n' >"$WORK/app/.claude/settings.json"
+printf '{"enabledPlugins": {"local-tool@shop": true}}\n' >"$WORK/app/.claude/settings.local.json"
+printf '{"enabledPlugins": {"user-tool@shop": true, "shared@shop": true}}\n' >"$WORK/user-settings.json"
+
+# wiring_mandate <relation> <target folder> <content of Position wiring>: writes the mandate of the case
+wiring_mandate() {
+  printf '# Mandate\n\n## Targets\n\n| Target | Path | Relation |\n| --- | --- | --- |\n| app | ../%s | %s |\n\n## Position wiring\n\n%s\n\n## Budget\n\nnone@later\n' \
+    "$2" "$1" "$3" >"$WORK/start/wiring.md"
+}
+
+# reaching: the plugins that reach a session of the mandate of the case, sorted; or the error of the builder
+reaching() {
+  local line flags=() sources="user,project,local" files=() index
+  python3 "$BUILD" "$WORK/start/wiring.md" >"$WORK/wiring.json" || return
+  line="$(python3 "$BUILD" "$WORK/start/wiring.md" --launch-flags)" || return
+  eval "flags=($line)"
+  for ((index = 0; index < ${#flags[@]}; index++)); do
+    [[ "${flags[index]}" == --setting-sources ]] && sources="${flags[index + 1]}"
+  done
+  [[ ",$sources," == *,user,* ]] && files+=("$WORK/user-settings.json")
+  [[ ",$sources," == *,project,* ]] && files+=("$WORK/app/.claude/settings.json")
+  [[ ",$sources," == *,local,* ]] && files+=("$WORK/app/.claude/settings.local.json")
+  jq -rs 'map(.enabledPlugins // {}) | add | to_entries | map(select(.value) | .key) | sort | "[" + join(" ") + "]"' \
+    "${files[@]}" "$WORK/wiring.json"
+}
+
+flags_are() {  # flags_are <expected line>
+  [[ "$(python3 "$BUILD" "$WORK/start/wiring.md" --launch-flags)" == "$1" ]]
+}
+
+wiring_mandate operate app none
+case_ "operate, wiring none: no plugin reaches the session" 0 "[]" reaching
+case_ "operate: the session loads the project settings of the target" 0 "" flags_are "--setting-sources project"
+wiring_mandate operate app wired@shop
+case_ "operate, one plugin wired: that plugin alone" 0 "[wired@shop]" reaching
+wiring_mandate operate app target-tool@shop
+case_ "operate, a plugin of the target wired: that plugin alone" 0 "[target-tool@shop]" reaching
+wiring_mandate operate app unused@shop
+case_ "operate, a plugin that the target turns off wired: that plugin alone" 0 "[unused@shop]" reaching
+wiring_mandate "read, operate" app '- `wired@shop`
+- `shared@shop`'
+case_ "operate, two plugins in a list" 0 "[shared@shop wired@shop]" reaching
+wiring_mandate operate app '<!-- the plugins
+of the position -->
+none'
+case_ "operate, a comment above none" 0 "[]" reaching
+wiring_mandate operate app ''
+case_ "operate, an empty wiring: no plugin reaches the session" 0 "[]" reaching
+wiring_mandate operate plain none
+case_ "operate on a target without settings" 0 "" flags_are "--setting-sources project"
+wiring_mandate "read, act, mandate" app none
+case_ "without operate, wiring none: no plugin reaches the session" 0 "[]" reaching
+case_ "without operate: the session loads no settings" 0 "" flags_are "--setting-sources ''"
+wiring_mandate read app wired@shop
+case_ "without operate, one plugin wired: that plugin alone" 0 "[wired@shop]" reaching
+
+wiring_mandate operate app "the plugins of the target"
+case_ "a wiring that is not a list of plugins exits 1" 1 "Position wiring" python3 "$BUILD" "$WORK/start/wiring.md"
+case_ "the same wiring stops --launch-flags" 1 "Position wiring" python3 "$BUILD" "$WORK/start/wiring.md" --launch-flags
+wiring_mandate operate app 'none
+wired@shop'
+case_ "none next to a plugin exits 1" 1 "Position wiring" python3 "$BUILD" "$WORK/start/wiring.md"
+mkdir -p "$WORK/broken/.claude"
+printf '{"enabledPlugins": ' >"$WORK/broken/.claude/settings.json"
+wiring_mandate operate broken none
+case_ "settings of the target that are not JSON exit 1" 1 "broken/.claude/settings.json" python3 "$BUILD" "$WORK/start/wiring.md"
+wiring_mandate operate app none
+case_ "--launch-flags needs no profile of the role" 0 "--setting-sources project" python3 "$BUILD" "$WORK/start/wiring.md" --role none --launch-flags
 
 printf 'CASES=%s PASSED=%s FAILED=%s\n' "$((passed + failed))" "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

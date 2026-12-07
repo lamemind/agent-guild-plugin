@@ -63,4 +63,4 @@ tabella con certe colonne. Il controllo dei field lo fa check-mandate.py.
 
 ## Position wiring
 
-<!-- I plugin accesi per questa position, oppure «none». -->
+<!-- I plugin abilitati per questa position, uno per riga nella forma <plugin>@<marketplace>, oppure «none». Un plugin che il field non elenca non arriva alla session, nemmeno quando lo abilita un target o chi avvia la session. -->
