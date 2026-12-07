@@ -22,10 +22,26 @@ read · act · operate · mandate: a target named without a relation is a missin
 reads only the table: a project named only in the prose of another field escapes it, and so does a
 path that does not exist.
 
-Exit: 0 if the mandate is complete, 1 if something is missing (one line per problem), 2 on usage error.
+With --parent <mandate of the parent> the check also compares the two Targets tables, so that a position
+does not widen its own rights through a child. Each row of the child is judged by its path, whatever the
+name in the «Target» column:
+  - a path equal to the one of a target where the parent holds mandate takes any relation
+  - any other path inside a target of the parent, or inside the seat of the parent, takes read alone
+  - a path outside all of them is not in the mandate of the parent
+Every row of the parent with a path counts as a target. The paths are compared after resolving .. and
+symbolic links, and the two tables start from different folders: --base is the folder the paths of the
+checked mandate start from, that is the seat of the parent, and --parent-base the one of the mandate of
+the parent. Without the option, each is the folder of its own file, which is right for a mandate written
+by the human and wrong for the file of a position and for a registered copy of a mandate.
+
+Usage: check-mandate.py --role <role> <mandate>
+       check-mandate.py --role <role> <mandate> --parent <mandate of the parent> [--base <folder>] [--parent-base <folder>]
+Exit: 0 if the mandate is complete and, with --parent, within the mandate of the parent; 1 if it is not
+(one line per problem); 2 on usage error, a mandate of the parent that names no target included.
 """
 
 import argparse
+import os
 import pathlib
 import re
 import sys
@@ -102,6 +118,61 @@ class Section:
         return tables
 
 
+class ParentMandate:
+    """What the Targets table of a child is compared with: the targets of the parent and its seat."""
+
+    def __init__(self, mandate_path, base, seat):
+        section = find_section(read_sections(mandate_path), "targets")
+        self.targets = [(resolve(base, path), relations)
+                        for _, path, relations in (target_rows(section) if section else []) if path]
+        if not self.targets:
+            raise ValueError(f"the mandate of the parent {mandate_path} names no target")
+        self.seat = resolve(seat, ".")
+
+    def problems(self, section):
+        """One problem per row of the child that the mandate of the parent does not cover."""
+        rows = target_rows(section) if section else []
+        if not rows:
+            return ["PARENT    Targets: no row to compare with the mandate of the parent"]
+        problems = []
+        for number, path, relations in rows:
+            if not path:
+                problems.append(f"PARENT    Targets: table row {number} has no path")
+                continue
+            folder = resolve(self.seat, path)
+            if not any(folder.is_relative_to(place) for place in [self.seat, *(target for target, _ in self.targets)]):
+                problems.append(f"PARENT    Targets: table row {number}, «{path}» is outside the targets and the seat "
+                                f"of the parent ({folder})")
+                continue
+            if any(folder == target and "mandate" in granted for target, granted in self.targets):
+                continue
+            for relation in sorted(relations - {"read"}):
+                problems.append(f"PARENT    Targets: table row {number}, «{relation}» on «{path}» takes a target where "
+                                "the parent holds mandate")
+        return problems
+
+
+def resolve(base, path):
+    return pathlib.Path(os.path.realpath(pathlib.Path(base) / path))
+
+
+def target_rows(section):
+    """The rows of a Targets field, as (number in its table, path, relations)."""
+    rows = []
+    for table in section.tables():
+        names = [normalize_name(column) for column in table.columns]
+        for number, row in enumerate(table.rows, 1):
+            cells = dict(zip(names, row))
+            path = cells.get("path", "").replace("`", "").strip()
+            relations = {normalize_name(value) for value in cells.get("relation", "").split(",") if value.strip()}
+            rows.append((number, path, relations))
+    return rows
+
+
+def find_section(sections, name):
+    return next((section for section in sections if normalize_name(section.title) == name), None)
+
+
 def is_table_header(lines, index):
     return (
         lines[index].startswith("|")
@@ -173,7 +244,7 @@ def check_vocabularies(title, tables):
     return problems
 
 
-def check(mandate_path, form_paths):
+def check(mandate_path, form_paths, parent=None):
     form = read_form(form_paths)
     sections = read_sections(mandate_path)
     problems = []
@@ -201,6 +272,9 @@ def check(mandate_path, form_paths):
                 problems.append(f"COLUMN    {field['title']}: the column «{column}» is missing")
         problems.extend(check_vocabularies(field["title"], tables))
 
+    if parent is not None:
+        problems.extend(parent.problems(by_name.get("targets")))
+
     for problem in problems:
         print(problem)
     print(f"FIELDS={len(form)} PROBLEMS={len(problems)}")
@@ -214,7 +288,16 @@ def main():
     chooser.add_argument("--role", help="the role that receives the mandate: core.md plus mandates/<role>.md")
     chooser.add_argument("--form", action="append", metavar="FILE",
                          help="a form, repeatable: they add up in the given order")
+    parser.add_argument("--parent", metavar="MANDATE", help="the mandate of the parent, to compare the targets with")
+    parser.add_argument("--base", metavar="FOLDER",
+                        help="with --parent, the seat of the parent, where the paths of the mandate start from "
+                             "(default: the folder of the mandate)")
+    parser.add_argument("--parent-base", metavar="FOLDER",
+                        help="with --parent, where the paths of the mandate of the parent start from "
+                             "(default: the folder of that mandate)")
     arguments = parser.parse_args()
+    if arguments.parent is None and (arguments.base is not None or arguments.parent_base is not None):
+        parser.error("--base and --parent-base go with --parent")
 
     if arguments.role:
         role_form = FORMS_DIRECTORY / f"{arguments.role}.md"
@@ -222,12 +305,22 @@ def main():
     else:
         form_paths = [pathlib.Path(path) for path in arguments.form]
 
-    for path in [*form_paths, pathlib.Path(arguments.mandate)]:
+    mandate_path = pathlib.Path(arguments.mandate)
+    parent_path = pathlib.Path(arguments.parent) if arguments.parent is not None else None
+    for path in [*form_paths, mandate_path, *([parent_path] if parent_path else [])]:
         if not path.is_file():
             print(f"file not found: {path}", file=sys.stderr)
             sys.exit(2)
+    for folder in (arguments.base, arguments.parent_base):
+        if folder is not None and not os.path.isdir(folder):
+            print(f"folder not found: {folder}", file=sys.stderr)
+            sys.exit(2)
     try:
-        sys.exit(check(arguments.mandate, form_paths))
+        parent = None
+        if parent_path:
+            seat = arguments.base or mandate_path.resolve().parent
+            parent = ParentMandate(parent_path, arguments.parent_base or parent_path.resolve().parent, seat)
+        sys.exit(check(mandate_path, form_paths, parent))
     except ValueError as error:
         print(error, file=sys.stderr)
         sys.exit(2)
