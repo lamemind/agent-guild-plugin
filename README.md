@@ -8,7 +8,7 @@ The first figure is the solution architect: it takes a mandate, keeps the design
 
 ## Status
 
-Version 0.1.0 is released in the `lamemind` marketplace, with version 0 of the solution architect, the only figure of the plugin. The contract is written in Italian.
+Version 0.2.0 is released in the `lamemind` marketplace, with version 0 of the solution architect, the only figure of the plugin. The contract is written in Italian.
 
 ## Install
 
