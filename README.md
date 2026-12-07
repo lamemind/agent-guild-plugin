@@ -62,7 +62,7 @@ tools/build-agent.py && tools/build-agent.py --check
 
 ```bash
 for test in tests/*-test.sh; do bash "$test" || echo "FAILED $test"; done
-bash tests/vehicle-probe.sh    # starts two short sessions of Claude Code
+bash tests/vehicle-probe.sh    # starts seven short sessions of Claude Code
 ```
 
 ## License

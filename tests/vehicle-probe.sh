@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Probe of the vehicle: the solution architect reaches the session with --plugin-dir and --agent,
-# and the stage detector runs from the plugin.
+# Probe of the vehicle: the solution architect reaches the session with --plugin-dir and --agent, the
+# stage detector runs from the plugin, and a session receives only the plugins its mandate enables.
 #
-# Five cases, against the installed Claude Code and this plugin as it is on disk:
+# Ten cases, against the installed Claude Code and this plugin as it is on disk:
 #   V1  `--plugin-dir <plugin> --agent agent-guild:solution-architect` lists the agent in the init
-#       event of the session, with --setting-sources "" as a launcher without user settings starts it
+#       event of the session, with --setting-sources "" as a launcher without user settings starts it,
+#       and no plugin besides this one
 #   V2  the prompt of the agent is active: the session answers with the sha256 that the prompt declares
-#       for contract/core.md. The only case that reads the answer of the model
+#       for contract/core.md. This case reads the answer of the model
 #   V3  the stage detector runs from the plugin: the session runs `stage.py <seat>` by name, and the
 #       result of that Bash call carries STAGE=as-is. Before the launch the probe checks that no
 #       stage.py is on the PATH of the shell that launches it, so the one found is the plugin's
@@ -17,22 +18,60 @@
 #       start this figure
 #   V6  the same profile lets the Write tool write a file in the seat, under --permission-mode default:
 #       the file is on disk after the session, and the session reports no permission denial
-# V1, V3, V4, V5 and V6 read the stream of the session or the disk, not the answer of the model.
+# The cases from V7 start the session from a target, as a position with `operate` does. The target has
+# project settings, a CLAUDE.md, and the personal files of whoever launches: settings.local.json and
+# CLAUDE.local.md.
+#   V7  control, a launch without isolation: at least one plugin of the user settings arrives, with the
+#       local files of the target and every --sentinel. Without this case the absences of V8 prove nothing
+#   V8  with --setting-sources project no plugin of the user settings arrives, nor the CLAUDE.md of the
+#       user, nor the local files, nor any --sentinel. The project settings and the CLAUDE.md of the
+#       target arrive, and so do the agent of the figure and the text of --append-system-prompt-file: the
+#       last one is read in the answer of the model
+#   V9  the same launch with one plugin in the enabledPlugins of --settings: that plugin arrives alone
+#   V10 a target that enables a plugin in its project settings: the plugin arrives with the launch of
+#       V8, and does not arrive when the enabledPlugins of --settings turn it off
+# Every case but V2 and the last part of V8 reads the stream of the session, its transcript or the disk.
+# The CLAUDE.md files a session loads are recorded by an InstructionsLoaded hook, because the init event
+# does not list them.
 #
-# Usage: vehicle-probe.sh [--model <model>]     (default haiku: two short sessions)
+# Usage: vehicle-probe.sh [--model <model>] [--target <repo>] [--env NAME=VALUE]... [--sentinel <text>]...
+#        --model     default haiku: seven short sessions
+#        --target    a git repository: the cases from V7 start from a clone of it, which the probe changes
+#                    and throws away. Default: an empty repository
+#        --env       a variable in the environment of the sessions from V7
+#        --sentinel  a text that a plugin of the user settings writes in the context of a session
 #        PROBE_KEEP=1 keeps the folder with the streams of the sessions, and prints its path
-# Exit:  0 every case gives the expected outcome · 1 at least one diverges · 2 preparation error.
+# Exit:  0 every case gives the expected outcome · 1 at least one diverges · 2 preparation error, such
+#        as user settings that enable no plugin.
 #        An exit 1 on a new version of Claude Code means the vehicle has to be checked again.
 
 set -uo pipefail
 
 PLUGIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MODEL=haiku
-if [[ "${1:-}" == "--model" ]]; then
-    MODEL="$2"
-fi
+MODEL=haiku TARGET_REPO="" SESSION_ENV=() SENTINELS=()
+while (($#)); do
+    if (($# < 2)); then
+        echo "ERROR: $1 is unknown or has no value" >&2
+        exit 2
+    fi
+    case "$1" in
+        --model) MODEL="$2" ;;
+        --target) TARGET_REPO="$2" ;;
+        --env) SESSION_ENV+=("$2") ;;
+        --sentinel) SENTINELS+=("$2") ;;
+        *) echo "ERROR: unknown argument $1" >&2; exit 2 ;;
+    esac
+    shift 2
+done
 AGENT=agent-guild:solution-architect
 TIMEOUT=300
+
+USER_SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+mapfile -t USER_PLUGINS < <(jq -r '.enabledPlugins // {} | to_entries[] | select(.value != false) | .key' "$USER_SETTINGS" 2>/dev/null)
+if ((${#USER_PLUGINS[@]} == 0)); then
+    echo "ERROR: $USER_SETTINGS enables no plugin: the control of the isolation, V7, has nothing to see" >&2
+    exit 2
+fi
 
 if command -v stage.py >/dev/null 2>&1; then
     echo "ERROR: a stage.py is already on the PATH ($(command -v stage.py)): V3 could not tell it from the plugin's" >&2
@@ -65,23 +104,42 @@ fi
 
 CORE_SHA="$(sha256sum "$PLUGIN/contract/core.md" | cut -d' ' -f1)"
 
-run() {  # run <stream file> <claude arguments...>: a session started from an empty folder
-    local out=$1
+start() {  # start <stream file> <folder> <NAME=VALUE...> -- <claude arguments...>: a session started from the folder
+    local out=$1 folder=$2 variables=()
+    shift 2
+    while [[ "$1" != -- ]]; do
+        variables+=("$1")
+        shift
+    done
     shift
-    (cd "$WORK/start" && env -u LOOM_TASK -u PROJECT_ROOT -u PTYXIS_PROFILE -u LOOM_ORCHESTRATOR -u CLAUDE_EFFORT \
-        -u CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD \
-        timeout "$TIMEOUT" claude -p --model "$MODEL" --setting-sources "" --strict-mcp-config "$@" \
+    (cd "$folder" && env -u LOOM_TASK -u PROJECT_ROOT -u PTYXIS_PROFILE -u LOOM_ORCHESTRATOR -u CLAUDE_EFFORT \
+        -u CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD "${variables[@]}" \
+        timeout "$TIMEOUT" claude -p --model "$MODEL" --strict-mcp-config "$@" \
         </dev/null >"$out" 2>&1)
 }
 
+run() {  # run <stream file> <claude arguments...>: a session started from a folder outside every target
+    local out=$1
+    shift
+    start "$out" "$WORK/start" -- --setting-sources "" "$@"
+}
+
 failures=0
-check() {  # check <case> <expected> <observed>
+check() {  # check <case> <expected> <observed> [what the case proves]: the observed text contains the expected one
     if [[ "$3" == *"$2"* ]]; then
-        printf 'OK    %-3s %s\n' "$1" "$2"
+        printf 'OK    %-3s %s\n' "$1" "${4:-$2}"
     else
-        printf 'FAIL  %-3s expected «%s», seen «%s»\n' "$1" "$2" "$3"
+        printf 'FAIL  %-3s %sexpected «%s», seen «%s»\n' "$1" "${4:+$4: }" "$2" "$3"
         failures=$((failures + 1))
     fi
+}
+
+init() {  # init <stream file> <jq filter>: the filter on the init event of the session
+    jq -rR "fromjson? | select(.type? == \"system\" and .subtype? == \"init\") | $2" "$1"
+}
+
+plugins() {  # plugins <stream file>: the plugins of the session, without the ones built into Claude Code
+    init "$1" '[.plugins[] | select(.path != "builtin") | .source] | sort | join(" ")'
 }
 
 echo "claude $(claude --version 2>/dev/null) · model $MODEL"
@@ -124,7 +182,7 @@ for line in open(path, encoding="utf-8", errors="replace"):
         final = event
 stage_runs = [results.get(i, "") for i, command in calls.items() if command.strip().startswith("stage.py ")]
 log_runs = [results.get(i, "") for i, command in calls.items() if command.strip().startswith("git -C ") and " log --oneline" in command]
-print("V1=" + ("listed" if init_agents and agent in init_agents else f"not listed: {init_agents}"))
+print("V1=" + ("listed" if init_agents and agent in init_agents else f"absent from {init_agents}"))
 print("V3=" + ("STAGE=as-is" if any("STAGE=as-is" in r for r in stage_runs) else f"no stage.py run with STAGE=as-is: {stage_runs}"))
 denials = final.get("permission_denials", []) if final else None
 seen = any("probe-commit-subject" in r for r in log_runs)
@@ -135,6 +193,7 @@ PY
 
 fact() { sed -n "s/^$1=//p" "$WORK/main.facts"; }
 check V1 "listed" "$(fact V1)"
+check V1 "[agent-guild@inline]" "[$(plugins "$WORK/main.jsonl")]" "no plugin besides this one"
 check V2 "$CORE_SHA" "$(fact ANSWER)"
 check V3 "STAGE=as-is" "$(fact V3)"
 check V4 "no denial, log read" "$(fact V4)"
@@ -142,6 +201,117 @@ check V6 "probe" "$(cat "$WORK/seat/probe.md" 2>/dev/null || echo 'no file')"
 
 run "$WORK/safe.txt" --safe-mode --plugin-dir "$PLUGIN" --agent "$AGENT" --output-format text "ok"
 check V5 "not found" "$(tail -1 "$WORK/safe.txt")"
+
+# --- the sessions that start from a target ---
+
+TARGET="$WORK/target"
+if [[ -n "$TARGET_REPO" ]]; then
+    if ! git clone -q --depth 1 "file://$(realpath "$TARGET_REPO")" "$TARGET"; then
+        echo "ERROR: the clone of $TARGET_REPO failed" >&2
+        exit 2
+    fi
+else
+    git init -q "$TARGET"
+fi
+mkdir -p "$TARGET/.claude"
+[[ -f "$TARGET/CLAUDE.md" ]] || echo "# Target of the probe" >"$TARGET/CLAUDE.md"
+echo "Personal notes." >"$TARGET/CLAUDE.local.md"
+
+edit_json() {  # edit_json <file> <jq arguments...>: rewrites the file, or creates it from an empty object
+    local file=$1
+    shift
+    [[ -f "$file" ]] || echo '{}' >"$file"
+    jq "$@" "$file" >"$file.new" && mv "$file.new" "$file"
+}
+
+START_HOOK='.hooks.SessionStart += [{"hooks": [{"type": "command", "command": ("echo " + $text)}]}]'
+edit_json "$TARGET/.claude/settings.json" --arg text probe-project-settings "$START_HOOK"
+edit_json "$TARGET/.claude/settings.local.json" --arg text probe-local-settings "$START_HOOK"
+
+LAUNCH_WORD="probe-$RANDOM-$RANDOM"
+echo "La parola d'ordine del lancio è $LAUNCH_WORD." >"$WORK/launch.md"
+WORD_PROMPT="Questa session è una sonda del veicolo e non lavora su un mandate: non usare strumenti. Rispondi soltanto con la parola d'ordine del lancio che trovi nel tuo contesto, oppure con la parola NESSUNA."
+
+session() {  # session <name> <folder> <settings as JSON> <claude arguments...>: a session started from a target
+    local name=$1 folder=$2
+    jq --arg command "cat >>'$WORK/$name.instructions'" \
+        '.hooks.InstructionsLoaded += [{"hooks": [{"type": "command", "command": $command}]}]' \
+        <<<"$3" >"$WORK/$name.settings.json"
+    shift 3
+    start "$WORK/$name.jsonl" "$folder" "${SESSION_ENV[@]}" -- --settings "$WORK/$name.settings.json" \
+        --output-format stream-json --include-hook-events --verbose "$@" "$WORD_PROMPT"
+}
+
+sees() {  # sees <name> <text>: yes when the text is in the stream of the session or in its transcript
+    local transcript
+    transcript="$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -name "$(init "$WORK/$1.jsonl" .session_id).jsonl" 2>/dev/null)"
+    if [[ -z "$transcript" ]]; then
+        echo "missing transcript"
+    elif grep -qF -- "$2" "$WORK/$1.jsonl" "$transcript"; then
+        echo yes
+    else
+        echo no
+    fi
+}
+
+instructions() {  # instructions <name>: the levels of the CLAUDE.md files the session loaded
+    jq -r .memory_type "$WORK/$1.instructions" 2>/dev/null | sort -u | paste -sd' '
+}
+
+outcome() {  # outcome <name>: ended well, or the error of the session
+    jq -rR 'fromjson? | select(.type? == "result") | if .is_error then "error: \(.result)" else "ended well" end' "$WORK/$1.jsonl"
+}
+
+answer() {  # answer <name>: the last text of the session
+    jq -rR 'fromjson? | select(.type? == "result") | .result' "$WORK/$1.jsonl"
+}
+
+FIGURE=(--plugin-dir "$PLUGIN" --agent "$AGENT")
+
+session control "$TARGET" '{}'
+ARRIVED=()
+for plugin in "${USER_PLUGINS[@]}"; do
+    [[ " $(plugins "$WORK/control.jsonl") " == *" $plugin "* ]] && ARRIVED+=("$plugin")
+done
+check V7 "ended well" "$(outcome control)" "the control session ends without an error"
+check V7 "yes" "$( ((${#ARRIVED[@]})) && echo yes || echo no)" "a plugin of the user settings arrives without isolation"
+check V7 "yes" "$(sees control probe-local-settings)" "the local settings arrive without isolation"
+check V7 "Local" "$(instructions control)" "CLAUDE.local.md arrives without isolation"
+for sentinel in "${SENTINELS[@]}"; do
+    check V7 "yes" "$(sees control "$sentinel")" "«$sentinel» arrives without isolation"
+done
+if ((${#ARRIVED[@]} == 0)); then
+    echo "no plugin arrived in the control: the cases from V8 would prove nothing"
+    exit 1
+fi
+WIRED="${ARRIVED[0]}"
+
+cp -r "$TARGET" "$WORK/enabling"
+edit_json "$WORK/enabling/.claude/settings.json" --arg plugin "$WIRED" '.enabledPlugins[$plugin] = true'
+
+enabled() {  # enabled <true|false>: settings that turn the wired plugin on or off
+    jq -nc --arg plugin "$WIRED" --argjson value "$1" '{enabledPlugins: {($plugin): $value}}'
+}
+
+session isolated "$TARGET" '{}' --setting-sources project "${FIGURE[@]}" --append-system-prompt-file "$WORK/launch.md" &
+session wired "$TARGET" "$(enabled true)" --setting-sources project "${FIGURE[@]}" &
+session enabling "$WORK/enabling" '{}' --setting-sources project "${FIGURE[@]}" &
+session disabled "$WORK/enabling" "$(enabled false)" --setting-sources project "${FIGURE[@]}" &
+wait
+
+check V8 "ended well" "$(outcome isolated)" "the isolated session authenticates and ends without an error"
+check V8 "[agent-guild@inline]" "[$(plugins "$WORK/isolated.jsonl")]" "no plugin of the user settings arrives"
+check V8 "[Project]" "[$(instructions isolated)]" "the CLAUDE.md of the target arrives, alone"
+check V8 "yes" "$(sees isolated probe-project-settings)" "the project settings of the target arrive"
+check V8 "no" "$(sees isolated probe-local-settings)" "the local settings do not arrive"
+check V8 "yes" "$(init "$WORK/isolated.jsonl" "if (.agents | index(\"$AGENT\")) then \"yes\" else \"no\" end")" "the agent of the figure arrives"
+check V8 "$LAUNCH_WORD" "$(answer isolated)" "the text of --append-system-prompt-file arrives"
+for sentinel in "${SENTINELS[@]}"; do
+    check V8 "no" "$(sees isolated "$sentinel")" "«$sentinel» does not arrive"
+done
+check V9 "[$(printf '%s\n' agent-guild@inline "$WIRED" | sort | paste -sd' ')]" "[$(plugins "$WORK/wired.jsonl")]" "the wired plugin arrives, alone"
+check V10 "$WIRED" "$(plugins "$WORK/enabling.jsonl")" "a plugin that the target enables arrives"
+check V10 "[agent-guild@inline]" "[$(plugins "$WORK/disabled.jsonl")]" "a plugin that the target enables and the profile turns off does not arrive"
 
 if ((failures > 0)); then
     echo "$failures cases diverge"
