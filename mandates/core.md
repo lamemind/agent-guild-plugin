@@ -27,7 +27,7 @@ tabella con certe colonne. Il controllo dei field lo fa check-mandate.py.
 
 | Target | Path | Relation |
 | --- | --- | --- |
-<!-- Una riga per ogni progetto su cui la position lavora. Path: la cartella del progetto. Relation: read, act, operate o mandate, anche più di uno separati da virgole; read è compreso negli altri tre. read: legge i file ed esegue comandi di lettura. act: scrive file e li committa, senza la configurazione del progetto e senza eseguirne il codice. operate: lavora con la configurazione del progetto nel contesto e ne esegue il codice, solo se concesso in modo esplicito. mandate: affida il lavoro a un'altra position. Su un progetto che la tabella non nomina la position non lavora. Il mandate di un child nomina anche il materiale che il child legge, con read: un path dentro un target del parent o nella sua seat. -->
+<!-- Una riga per ogni progetto su cui la position lavora. Path: la cartella del progetto. Relation: read, act, operate o mandate, anche più di uno separati da virgole; read è compreso negli altri tre. read: legge i file ed esegue comandi di lettura. act: scrive file e li committa, senza la configurazione del progetto e senza eseguirne il codice. operate: lavora con le istruzioni e le impostazioni del progetto nel contesto e ne esegue il codice, solo se concesso in modo esplicito. mandate: affida il lavoro a un'altra position. Su un progetto che la tabella non nomina la position non lavora. Il mandate di un child nomina anche il materiale che il child legge, con read: un path dentro un target del parent o nella sua seat. -->
 
 ## Root
 
