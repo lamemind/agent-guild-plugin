@@ -23,8 +23,8 @@ Targets field. For every target the profile adds:
 A session receives only the plugins that the Position wiring of its mandate enables, and two pieces
 keep the others out:
   - --launch-flags prints the flags that choose the settings the session loads: `--setting-sources
-    project` when the mandate holds a row with operate, because the session starts from that target and
-    works with its instructions and settings; `--setting-sources ''` otherwise. Both leave out the
+    project` when the mandate holds a row with operate, because the session starts from one of those targets
+    and works with its instructions and settings; `--setting-sources ''` otherwise. Both leave out the
     personal level of whoever launches, the user and the local settings, without knowing the plugins
     they enable
   - the profile turns on, in enabledPlugins, every plugin of the wiring, and turns off every other

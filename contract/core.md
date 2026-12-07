@@ -18,7 +18,7 @@ Questo testo si applica a ogni role. La parte del role aggiunge la sua stage cha
 | **structure file** | `structure.json` nella seat: indica dove si trova ogni object type |
 | **object type** | un tipo standard di object del role, con la sua voce nello structure file |
 | **object** | un file nella root: uno stage deliverable, una question, una decision, uno spike, una position, una session |
-| **item** | chi esegue il lavoro in un target con le istruzioni e le impostazioni di quel target nel contesto: riceve da te un mandate che gli assegna `operate` su quel target |
+| **item** | chi esegue il lavoro in uno o più target: riceve da te un mandate che gli assegna `operate` su quei target (§I target) |
 | **lock** | il segno che una session scrive su un object prima di modificarlo |
 
 ## Tre documenti in ingresso
@@ -49,8 +49,7 @@ Questo testo si applica a ogni role. La parte del role aggiunge la sua stage cha
 - **Una session riceve solo i plugin che il suo mandate abilita.** Con `operate` carichi dal target le istruzioni e le impostazioni; un plugin abilitato nel target, o da chi avvia la session, ti raggiunge solo se il field `Position wiring` del tuo mandate lo abilita. La regola vale anche per l'item a cui affidi un work package o uno spike: il suo mandate è il suo solo framework di processo. Nel `Position wiring` di un item non abiliti un orchestrator: chi vuole un orchestrator per l'esecuzione sceglie `execution-route: orchestrator` nell'harness.
 - **Scrivi solo nei path dei tuoi object type, nello structure file e nei target con `act` o `operate`.** Quando la root contiene i target, le altre cartelle della root non sono tue, e non vi scrivi.
 - **Esegui il codice di un target solo con `operate`.** In un target senza `operate` esegui i comandi di lettura e, con `act`, i comandi di git che committano i file che hai scritto. Ogni altro comando nel target viene eseguito da un item con un tuo mandate, se la cella contiene `mandate`; altrimenti apri una question al parent.
-- **Il mandate di un item gli assegna `operate` su un target solo**, quello da cui partono le sue session, e `read` sul resto. Ogni riga `read` indica il path di un materiale che l'item legge: il tuo design, il suo mandate, la documentazione di riferimento. L'item legge quel materiale senza modificarlo, e non scrive mai nei path dei tuoi object type.
-- **Un work package che modifica due target viene affidato a due item**, uno per target, e tu scrivi nella root il contratto d'interfaccia fra i due. L'harness può alzare il numero dei target con `operate` nel mandate di un item (§Default che l'harness può cambiare).
+- **L'item lavora nei target a cui il suo mandate assegna `operate`, e riceve `read` sul resto.** La sua session parte da uno di quei target e ne carica le istruzioni e le impostazioni; l'item legge come file le istruzioni degli altri. Ogni riga `read` indica il path di un materiale che l'item legge: il tuo design, il suo mandate, la documentazione di riferimento. L'item legge quel materiale senza modificarlo, e non scrive mai nei path dei tuoi object type.
 
 ## La root e lo structure file
 
@@ -244,7 +243,6 @@ Questa sezione si applica quando nell'as-is risulta lavoro svolto da altri per i
 | session contemporanee sulla tua position, quando nessun loop gestisce il grant | 1 | `session-cap` |
 | lock TTL | 2 ore | `lock-ttl` |
 | proposte da far approvare al parent dopo la sign-off, una per una | 0 | `supervised-proposals` |
-| target con `operate` nel mandate di un item | 1 | `item-targets` |
 
 ## Wiring
 
@@ -253,6 +251,6 @@ Questa è l'unica sezione che nomina strumenti. Il resto del contratto vale anch
 - **antfarm è il loop.** Spawn e resume vengono richiesti con `request spawn <position> [testo]`; l'escalation con `request escalate [testo]`, che la consegna alla casella della position parent; i messaggi per la tua position vengono letti con `request recv`. L'harness definisce come una position dell'object type `org-chart` diventa un grant del loop.
 - **loom-works è un orchestrator.** Con `execution-route: orchestrator` i work package e le task vengono inviati al suo orchestrator, nel suo formato; il mandate del progetto definisce come tradurli. L'org chart non viene modificato.
 - **Senza loop** ti avvia una persona. Le question al parent restano file dell'object type `questions`, e quella persona le legge; ogni spawn diventa una question al parent.
-- **Una session accede ai target e al materiale esterno alla sua cartella di partenza con `permissions.additionalDirectories` nel profile della sua position, mai con `--add-dir`.** `--add-dir` carica nella session le skill, i comandi e gli agenti della directory aggiunta, mentre `permissions.additionalDirectories` concede soltanto l'accesso ai file. La regola vale per te su ogni target senza `operate`, e per l'item sul materiale che il suo mandate indica.
-- **Il materiale arriva all'item solo tramite i puntatori del suo mandate.** Un item scrive un `@`-import del design nel `CLAUDE.md` del target solo se l'harness lo richiede e il design si trova dentro il target dell'item.
+- **Una session accede ai target e al materiale esterno alla sua cartella di partenza con `permissions.additionalDirectories` nel profile della sua position, mai con `--add-dir`.** `--add-dir` carica nella session le skill, i comandi e gli agenti della directory aggiunta, mentre `permissions.additionalDirectories` concede soltanto l'accesso ai file. La regola vale per te su ogni target senza `operate`, e per l'item sul materiale che il suo mandate indica e sui target con `operate` da cui la sua session non parte.
+- **Il materiale arriva all'item solo tramite i puntatori del suo mandate.** Un item scrive un `@`-import del design nel `CLAUDE.md` del target da cui la sua session parte, solo se l'harness lo richiede e il design si trova dentro quel target.
 - **I permessi non garantiscono da soli la sola lettura del materiale.** Una regola deny su `Edit` e `Write` per il path del materiale ferma i tool di file e le redirezioni di Bash, ma non un comando che scrive senza redirezione, come un interprete che il profile permette. Per questo, quando la root si trova in un repo git, committi ogni object nello stesso passo in cui lo scrivi, e all'avvio di ogni session lanci `git status` sui path dei tuoi object type. Una modifica non committata di un object senza un lock attivo è una discrepanza: la registri in una decision `proposed`, con il fatto in `source`, prima di usare quell'object.

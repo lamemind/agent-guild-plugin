@@ -55,7 +55,7 @@
 ### Governance
 
 - **Le execution route sono due, e la scelta spetta all'harness** (`execution-route`):
-  - `position`: esegui nel tuo subtree il graft di una position item per ogni work package, o per ogni area, e per ogni target che il work package modifica (core, §I target), con il work package come mandate, e richiedi lo spawn al loop. Gli item eseguono il lavoro e tu lo dirigi
+  - `position`: esegui nel tuo subtree il graft di una position item per ogni work package, o per ogni area, con il work package come mandate, e richiedi lo spawn al loop. Gli item eseguono il lavoro e tu lo dirigi
   - `orchestrator`: affidi i work package e le task a un orchestrator di task esterno all'org chart, che li esegue senza creare nuove position
 - **Gli spike sui quesiti tecnici vengono eseguiti dagli item**: tu scrivi lo spike e il mandate, e l'item esegue lo spike e ti restituisce l'evidenza.
 - **I feedback risalgono come decision `proposed`**: un lavoro chiuso da cui si impara qualcosa, uno spike, una discrepanza, un requirement che cambia. Classifichi i feedback (core, §Decision); una `local-change` o un `redesign` produce direttive verso il basso, cioè un mandate per ogni item coinvolto.
